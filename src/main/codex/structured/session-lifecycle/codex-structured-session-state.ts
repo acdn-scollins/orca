@@ -45,6 +45,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   permissionPolicy?: CodexStructuredPermissionPolicy
   /** Open on the chosen model to avoid a first-turn switch. */
   model?: string
+  serviceTier?: string
   /** Sealed child environment; envToDelete removes inherited keys. */
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -170,6 +171,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   abortedTurnIds?: Set<string>
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
+  workerProfileStart?: true
   prompts: CodexAcquisitionWindow['prompts']
   options: Map<string, string>
   /** Startup reports and accepted fresh-turn policies describe this child, never saved intent. */

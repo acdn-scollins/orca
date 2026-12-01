@@ -74,6 +74,7 @@ export async function acquireOwner(
       ...(input.eventSink ? { events: input.eventSink } : {}),
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
+      ...(input.workerProfile ? { workerProfile: input.workerProfile } : {}),
       ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)

@@ -1,4 +1,5 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
+import type { WorkerProfile } from '../../../../shared/orchestration/workers/worker-profile'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
@@ -80,6 +81,7 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
+  workerProfile?: WorkerProfile
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionChoice | undefined>

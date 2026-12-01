@@ -30,7 +30,7 @@ export type StructuredSendAdmissionParams = {
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
-  verifiedCursorWorker?: string
+  verifiedWorkerProfile?: string
 }
 
 type SendContext = Pick<
@@ -88,8 +88,8 @@ export async function admitStructuredAgentSessionSend(
           ...(source ? { source } : {}),
           options: {
             ...captured.options,
-            ...(params.verifiedCursorWorker
-              ? { verifiedCursorWorker: params.verifiedCursorWorker }
+            ...(params.verifiedWorkerProfile
+              ? { verifiedWorkerProfile: params.verifiedWorkerProfile }
               : {})
           }
         },

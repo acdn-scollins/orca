@@ -10,24 +10,27 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
-  requestedCursorWorkerProfile,
+  requestedWorkerProfile,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
-import type { CursorWorkerProfile } from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
+import type { WorkerProfile } from '../../../../../../../../shared/orchestration/workers/worker-profile'
 
 export type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences> & {
-  cursorProfile?: CursorWorkerProfile
+  workerProfile?: WorkerProfile
 }
 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
 export function assertWorkerStartRoute(params: WorkerStartInput, peer: boolean): void {
-  if ((params.cursorContext || params.cursorMode) && (params.on || peer)) {
+  if (
+    (params.verifyProfile || params.sessionConfig || params.cursorContext || params.cursorMode) &&
+    (params.on || peer)
+  ) {
     throw new OrchestrationError(
       'capability_unsupported',
-      'Verified Cursor profiles require a local structured worker on the Run host.',
+      'Verified profiles require a local structured worker on the Run host.',
       { effectsApplied: false }
     )
   }
@@ -80,7 +83,7 @@ export function prepareLocalWorkerStart(args: {
   openCodeModelLaunchSupported?: boolean
 }): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
   const { params, createsWorktree, runtime } = args
-  const cursorProfile = requestedCursorWorkerProfile(params)
+  const workerProfile = requestedWorkerProfile(params)
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -103,13 +106,21 @@ export function prepareLocalWorkerStart(args: {
     createsWorktree,
     terminal: params.terminal,
     agent: params.agent,
-    model: cursorProfile ? undefined : params.model,
-    effort: cursorProfile ? undefined : params.effort,
+    model: workerProfile ? undefined : params.model,
+    effort: workerProfile ? undefined : params.effort,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
-  if (cursorProfile) {
-    resolved.launch.cursorProfile = cursorProfile
-    resolved.launch.receipt = { requested: { agent: 'cursor', ...cursorProfile }, effective: null }
+  if (workerProfile) {
+    resolved.launch.workerProfile = workerProfile
+    resolved.launch.receipt = {
+      requested: {
+        agent: resolved.agent ?? null,
+        ...workerProfile,
+        context: params.cursorContext,
+        mode: params.cursorMode
+      },
+      effective: null
+    }
   }
   return resolved
 }

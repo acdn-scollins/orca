@@ -35,12 +35,7 @@ export function codexAcquisitionNotificationHandler(input: {
     }
     if (method === 'thread/settings/updated' && threadId && threadId === input.primaryThreadId()) {
       const settings = readRecord(readRecord(params).threadSettings)
-      if (
-        typeof settings.model === 'string' &&
-        (typeof settings.effort === 'string' || settings.effort === null)
-      ) {
-        input.acquisition.appliedSettings.observe(settings)
-      }
+      input.acquisition.appliedSettings.observe(settings, true)
     }
     input.deliver(
       input.acquisition,

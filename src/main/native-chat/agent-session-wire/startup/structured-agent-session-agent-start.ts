@@ -20,6 +20,7 @@ import type {
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { attachStructuredAgentSessionForStart } from '../acquisition/structured-agent-session-attach-orchestration'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
+import type { WorkerProfile } from '../../../../shared/orchestration/workers/worker-profile'
 import {
   failedStructuredAgentSessionStart,
   registerStructuredAgentSessionStart,
@@ -71,7 +72,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  workerProfile?: WorkerProfile
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -99,7 +101,7 @@ export async function claimStructuredAgentSessionAgent(
       sessionId,
       startedFor,
       (lock, attemptId) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey)
+        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey, workerProfile)
     )
   }
 }
@@ -107,10 +109,11 @@ export async function claimStructuredAgentSessionAgent(
 export async function startStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
-  startedFor?: string
+  startedFor?: string,
+  workerProfile?: WorkerProfile
 ): Promise<StructuredAgentSessionResumeOutcome> {
   const claim = await context.serialize(sessionId, async () =>
-    claimStructuredAgentSessionAgent(context, sessionId, startedFor)
+    claimStructuredAgentSessionAgent(context, sessionId, startedFor, undefined, workerProfile)
   )
   return claim.outcome
 }
@@ -153,7 +156,8 @@ async function runStart(
   startedFor: string | undefined,
   lock: StructuredAgentSessionAttachLock,
   attemptId: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  workerProfile?: WorkerProfile
 ): Promise<StructuredAgentSessionResumeOutcome> {
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
@@ -188,6 +192,7 @@ async function runStart(
       ...(telemetryCallerKey ? { telemetryCallerKey } : {}),
       ...(startedFor === undefined ? {} : { startedFor }),
       ...(startupOptions ? { startupOptions } : {}),
+      ...(workerProfile ? { workerProfile } : {}),
       onAcquisitionFailed: (error) => {
         acquisitionError = error
       },

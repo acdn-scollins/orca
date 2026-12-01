@@ -45,7 +45,7 @@ import {
   type StructuredWorkerIdentity
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
-import type { VerifiedCursorWorkerProfile } from '../../../../../../shared/orchestration/workers/cursor-worker-profile'
+import type { VerifiedWorkerProfile } from '../../../../../../shared/orchestration/workers/worker-profile'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -262,7 +262,7 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-  verifiedCursor?: VerifiedCursorWorkerProfile
+  verifiedProfile?: VerifiedWorkerProfile
   beforeRun?: () => void
 }): Promise<'accepted' | 'pending' | 'starting'> {
   const body: AgentJournalMessageItem = {
@@ -274,7 +274,9 @@ export async function sendStructuredWorkerPreamble(args: {
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
-  const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
+  const fence =
+    args.verifiedProfile?.fence ??
+    args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
@@ -286,12 +288,12 @@ export async function sendStructuredWorkerPreamble(args: {
       delivery: 'now',
       operationId: mintAgentSessionOperationId(Date.now()),
       expectedRuntimeFence: fence,
-      ...(args.verifiedCursor
+      ...(args.verifiedProfile
         ? {
-            verifiedCursorWorker: args.verifiedCursor.generation,
+            verifiedWorkerProfile: args.verifiedProfile.generation,
             selection: {
-              model: args.verifiedCursor.profile.model,
-              effort: args.verifiedCursor.profile.effort
+              model: args.verifiedProfile.profile.model,
+              effort: args.verifiedProfile.profile.effort
             }
           }
         : {}),

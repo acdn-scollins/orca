@@ -11,6 +11,7 @@ type LaunchChoice = {
   effort?: string | null
   context?: string
   mode?: 'ask'
+  config?: Readonly<Record<string, string>>
 }
 
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
@@ -98,7 +99,8 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,
-        launch: requested?.context || requested?.mode ? value.launch : undefined,
+        launch:
+          requested?.config || requested?.context || requested?.mode ? value.launch : undefined,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.

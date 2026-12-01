@@ -282,7 +282,7 @@ export async function startLocalWorker(args: {
         launchedAgent: external || workerChat ? null : (agent ?? null),
         setupReceipt,
         launchReceipt: placement.launch,
-        cursorProfile: launch.cursorProfile,
+        workerProfile: launch.workerProfile,
         mode,
         timeoutMs,
         readinessDeadline: deliveryDeadline,

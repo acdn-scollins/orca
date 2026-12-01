@@ -91,7 +91,7 @@ export async function settleLocalWorkerStartMode(
   }
 ) {
   const { agent, launch } = start
-  const decided = launch.cursorProfile
+  const decided = launch.workerProfile
     ? decideWorkerStartMode({
         params: { ...start.params, agent },
         settings: null,
@@ -104,10 +104,10 @@ export async function settleLocalWorkerStartMode(
     start.resolvedWorktree?.id,
     agent
   )
-  if (launch.cursorProfile && mode.mode !== 'structured') {
+  if (launch.workerProfile && mode.mode !== 'structured') {
     throw new OrchestrationError(
       'capability_unsupported',
-      `This worker cannot verify a Cursor profile. ${mode.detail}`,
+      `This worker cannot verify its profile. ${mode.detail}`,
       { effectsApplied: false }
     )
   }

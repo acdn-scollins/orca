@@ -9,6 +9,7 @@ import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 type Settings = { model?: string; effort?: string | null }
+type ProfileReadback = Settings & { serviceTier?: string | null }
 
 /** Only explicit method declarations permit compatibility fallback. */
 export function codexMethodUnavailable(error: unknown, method: string): boolean {
@@ -27,18 +28,33 @@ export function codexMethodUnavailable(error: unknown, method: string): boolean 
 /** Receipt-level evidence must not wait behind the host mutation that needs it. */
 export class CodexAppliedSettings {
   private snapshot: Settings = {}
+  private profile: ProfileReadback = {}
   private readonly pending = new Set<Settings>()
   private readonly listeners = new Set<() => void>()
   private ended = false
   private unsupported = false
 
-  observe(value: unknown): void {
+  workerProfileReadback(): Readonly<ProfileReadback> {
+    return this.profile
+  }
+
+  observe(value: unknown, notification = false): void {
     const row = readRecord(value)
-    const previous = this.snapshot
-    this.snapshot = {
+    const reported = {
       ...(typeof row.model === 'string' ? { model: row.model } : {}),
       ...(typeof row.effort === 'string' || row.effort === null ? { effort: row.effort } : {})
     }
+    this.profile = {
+      ...reported,
+      ...(typeof row.serviceTier === 'string' || row.serviceTier === null
+        ? { serviceTier: row.serviceTier }
+        : {})
+    }
+    if (notification && (reported.model === undefined || reported.effort === undefined)) {
+      return
+    }
+    const previous = this.snapshot
+    this.snapshot = reported
     const changed = new Set(
       (['model', 'effort'] as const).filter((key) => previous[key] !== this.snapshot[key])
     )
@@ -74,6 +90,7 @@ export class CodexAppliedSettings {
   end(): void {
     this.ended = true
     this.snapshot = {}
+    this.profile = {}
     this.pending.clear()
     for (const listener of this.listeners) {
       listener()

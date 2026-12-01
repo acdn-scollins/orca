@@ -2,11 +2,12 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { REPEATED_FLAG_SEPARATOR } from '../../arguments/args'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  ORCHESTRATION_CURSOR_WORKER_PROFILE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_PROFILE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -39,17 +40,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const effort = getOptionalStringFlag(flags, 'effort')
     const cursorContext = getPresentStringFlag(flags, 'cursor-context')
     const cursorMode = getPresentStringFlag(flags, 'cursor-mode')
-    if (model || effort || cursorContext || cursorMode) {
+    const sessionConfig = readWorkerSessionConfig(flags)
+    const verifyProfile = flags.get('verify-profile')
+    if (verifyProfile !== undefined && verifyProfile !== true) {
+      throw new RuntimeClientError('invalid_argument', '--verify-profile takes no value.')
+    }
+    if ((verifyProfile || sessionConfig) && (cursorContext || cursorMode)) {
+      throw new RuntimeClientError('invalid_argument', 'Use one worker profile flag format.')
+    }
+    if (model || effort || verifyProfile || sessionConfig || cursorContext || cursorMode) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
-        (cursorContext || cursorMode) &&
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_CURSOR_WORKER_PROFILE_RUNTIME_CAPABILITY
+        (verifyProfile || sessionConfig || cursorContext || cursorMode) &&
+        !status.result.capabilities?.includes(ORCHESTRATION_WORKER_PROFILE_RUNTIME_CAPABILITY) &&
+        !(
+          (cursorContext || cursorMode) &&
+          status.result.capabilities?.includes('orchestration.cursor-worker-profile.v1')
         )
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'The connected Orca runtime cannot verify Cursor worker profiles.'
+          'The connected Orca runtime cannot verify worker profiles.'
         )
       }
       if (
@@ -90,6 +101,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      verifyProfile,
+      sessionConfig,
       cursorContext,
       cursorMode,
       terminal,
@@ -155,6 +168,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     }
   }
+}
+
+function readWorkerSessionConfig(flags: Map<string, string | boolean>) {
+  const input = getPresentStringFlag(flags, 'session-config')
+  if (input === undefined) {
+    return undefined
+  }
+  const config = new Map<string, string>()
+  for (const assignment of input.split(REPEATED_FLAG_SEPARATOR)) {
+    const equals = assignment.indexOf('=')
+    const key = assignment.slice(0, equals)
+    const value = assignment.slice(equals + 1)
+    if (equals < 1 || !/^[a-z][a-z0-9-]{0,31}$/.test(key) || !value || value.trim() !== value) {
+      throw new RuntimeClientError('invalid_argument', '--session-config requires KEY=VALUE.')
+    }
+    if (config.has(key)) {
+      throw new RuntimeClientError('invalid_argument', `Duplicate --session-config key ${key}.`)
+    }
+    config.set(key, value)
+  }
+  return Object.fromEntries(config)
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.

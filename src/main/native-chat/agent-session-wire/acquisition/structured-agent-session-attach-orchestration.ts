@@ -219,6 +219,7 @@ async function runAttachUnderAbort(
         return context.runtimeState.startupAttempts.track(sessionId, startup)
       },
       ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
+      ...(options.workerProfile ? { workerProfile: options.workerProfile } : {}),
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))

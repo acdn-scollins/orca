@@ -1,4 +1,5 @@
 import type { AgentSessionSubscribers } from '../publication/subscribers/structured-agent-session-subscribers'
+import type { WorkerProfile } from '../../../../shared/orchestration/workers/worker-profile'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
 import type { StructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
@@ -64,6 +65,7 @@ export type StructuredAgentSessionAttachOptions = {
   startedFor?: string
   telemetryCallerKey?: string
   startupOptions?: Readonly<Record<string, string>>
+  workerProfile?: WorkerProfile
   /** A close, an admitted Stop or quit aborted this attach: its refusal is that abort's. */
   onAborted?: () => void
   /** The startup limit aborted this attach's acquire: it failed, nobody stopped it. */

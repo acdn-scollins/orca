@@ -12,6 +12,7 @@ import {
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
@@ -32,6 +33,21 @@ export type CodexOpenedThread = {
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
+}
+
+export function readCodexOpenedSettings(
+  value: unknown
+): Pick<CodexOpenedThread, 'model' | 'effort' | 'serviceTier'> {
+  const result = readRecord(value)
+  const model = nonEmptyString(result.model)
+  const effort = nonEmptyString(result.reasoningEffort)
+  return {
+    ...(model ? { model } : {}),
+    ...(effort || result.reasoningEffort === null ? { effort } : {}),
+    ...(Object.hasOwn(result, 'serviceTier')
+      ? { serviceTier: nonEmptyString(result.serviceTier) }
+      : {})
+  }
 }
 
 /** Only this thread-specific resume error proves no rollout; archived resumes report "is archived". */
@@ -78,6 +94,8 @@ export async function openCodexThread(
     permissionPolicy?: CodexStructuredPermissionPolicy
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
+    serviceTier?: string
+    onStartReply?: (reply: unknown) => void
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
@@ -102,12 +120,13 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.model ? { model: launch.model } : {}),
+        ...(launch.serviceTier !== undefined ? { serviceTier: launch.serviceTier } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
           ? { developerInstructions: launch.developerInstructions }
           : {})
       },
-      { timeoutMs }
+      { timeoutMs, ...(launch.onStartReply ? { onReply: launch.onStartReply } : {}) }
     )
   }
   let supersededThreadId: string | undefined
@@ -195,10 +214,6 @@ export async function openCodexThread(
     typeof result.thread === 'object' && result.thread !== null
       ? (result.thread as Record<string, unknown>)
       : {}
-  const model = nonEmptyString(result.model)
-  const effort = nonEmptyString(result.reasoningEffort)
-  const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
-  const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
   return {
     threadId,
@@ -208,10 +223,8 @@ export async function openCodexThread(
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),
-    ...(model ? { model } : {}),
-    ...(effort || result.reasoningEffort === null ? { effort } : {}),
-    ...(sandbox ? { sandbox } : {}),
-    ...(serviceTierKnown ? { serviceTier } : {})
+    ...readCodexOpenedSettings(result),
+    ...(sandbox ? { sandbox } : {})
   }
 }
 

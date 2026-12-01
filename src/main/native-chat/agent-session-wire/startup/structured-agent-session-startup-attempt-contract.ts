@@ -1,6 +1,7 @@
 // Adapter-reachable contract must remain free of host and Node-only process dependencies.
 
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { WorkerProfile } from '../../../../shared/orchestration/workers/worker-profile'
 import type {
   AgentSessionRecord,
   AgentSessionExecutionLocation,
@@ -29,6 +30,7 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly launch: Pick<AgentSessionRecord, 'location' | 'accountHome' | 'launchDirectory'>
   /** Saved launch intent, never catalog guesses. */
   readonly options?: Readonly<Record<string, string>>
+  readonly workerProfile?: WorkerProfile
   readonly permissionMode?: AgentChatPermissionChoice
   /** Provider events may begin before spawn returns. */
   readonly events?: StructuredAgentSessionEventSink

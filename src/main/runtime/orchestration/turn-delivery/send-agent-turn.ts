@@ -37,7 +37,7 @@ export type StructuredSessionTurn = {
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** In-process pin issued by the provider profile preflight. */
-  verifiedCursorWorker?: string
+  verifiedWorkerProfile?: string
   selection?: Readonly<Record<string, string>>
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
@@ -151,7 +151,7 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
-      ...(turn.verifiedCursorWorker ? { verifiedCursorWorker: turn.verifiedCursorWorker } : {}),
+      ...(turn.verifiedWorkerProfile ? { verifiedWorkerProfile: turn.verifiedWorkerProfile } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )

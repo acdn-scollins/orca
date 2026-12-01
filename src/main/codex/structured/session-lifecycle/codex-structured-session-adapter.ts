@@ -4,15 +4,15 @@ import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
 import { projectCodexSessionOptions } from '../catalog/codex-structured-service-tier'
 import type { AgentSessionBackgroundTaskState } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import { prepareCodexWorkerProfile } from '../catalog/codex-worker-profile'
 import type {
   AgentSessionAcquisition,
-  AgentSessionDispatchOutcome,
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter as SessionAdapter,
   StructuredAgentSessionSetOptionInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
-import { dispatchCodexTurn } from '../turns/codex-structured-turn-start'
+import { dispatchCodexSessionMessage } from '../turns/codex-structured-message-dispatch'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
@@ -54,6 +54,14 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
+  prepareWorkerProfile: NonNullable<SessionAdapter['prepareWorkerProfile']> = (input) => {
+    const session = this.session(input.sessionId)
+    return prepareCodexWorkerProfile(
+      session,
+      input,
+      () => this.sessions.get(input.sessionId) === session
+    )
+  }
   private readonly acquisitions = new CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
@@ -237,37 +245,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         turnId
       )
 
-  async dispatch(
-    input: Parameters<SessionAdapter['dispatch']>[0]
-  ): Promise<AgentSessionDispatchOutcome> {
-    const session = this.session(input.sessionId)
-    session.dispatchPending = true
-    try {
-      const outcome = await dispatchCodexTurn(
-        session,
-        await messageOptions.prepareCodexMessageDispatch(
-          session,
-          input,
-          () => this.sessions.get(input.sessionId) === session
-        ),
-        this.deps.requestTimeoutMs
-      )
-      this.deps.onEvent?.({
-        type: 'options-reported',
-        sessionId: input.sessionId,
-        fence: session.fence,
-        acquisitionGeneration: session.acquisitionGeneration,
-        reportedOptions: {
-          model: '',
-          reportedPermissionMode: session.reportedOptions.reportedPermissionMode
-        }
-      })
-      return outcome
-    } finally {
-      session.dispatchPending = false
-      requestEndWait.settleCodexRequestEndWaiters(session)
-    }
-  }
+  dispatch: SessionAdapter['dispatch'] = async (input) =>
+    dispatchCodexSessionMessage(this.session(input.sessionId), input, this.sessions, this.deps)
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
     cancelCodexStructuredTurn({

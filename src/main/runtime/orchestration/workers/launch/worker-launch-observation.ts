@@ -10,7 +10,8 @@ const selection = z.object({
   model: salvagedOptional('model', z.string().nullable()),
   effort: salvagedOptional('effort', z.string().nullable()),
   context: salvagedOptional('context', z.string()),
-  mode: salvagedOptional('mode', z.literal('ask'))
+  mode: salvagedOptional('mode', z.string()),
+  config: salvagedOptional('config', z.record(z.string(), z.string()))
 })
 const launch = z.object({
   requested: salvagedOptional('requested', selection),

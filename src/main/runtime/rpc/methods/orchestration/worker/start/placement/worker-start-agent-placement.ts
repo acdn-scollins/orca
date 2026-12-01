@@ -229,7 +229,7 @@ function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
   session: WorkerStructuredSession | null
 ): OrchestrationWorkerLaunchReceipt {
-  if (!session || args.launch.cursorProfile) {
+  if (!session || args.launch.workerProfile) {
     return args.launch.receipt
   }
   const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
@@ -271,10 +271,10 @@ function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
-      if (args.launch.cursorProfile) {
+      if (args.launch.workerProfile) {
         throw new OrchestrationError(
           'capability_unsupported',
-          'This execution host cannot start a structured Cursor worker to verify its profile.'
+          'This execution host cannot start the structured worker required to verify its profile.'
         )
       }
       recordSurfaceStage(worktreeId)

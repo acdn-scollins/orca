@@ -43,19 +43,34 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { AcpCursorWorkerProfiles } from '../options/acp-cursor-worker-profile'
+import {
+  acpSupportsWorkerProfiles,
+  acpWorkerProfiles,
+  prepareAcpWorkerProfile
+} from '../options/acp-worker-profile'
+import { verifiedWorkerGeneration } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: AcpStructuredSessionAdapterDeps['atRestCommands']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
-  private readonly cursorWorkerProfiles = new AcpCursorWorkerProfiles()
+  readonly prepareWorkerProfile: SessionAdapter['prepareWorkerProfile']
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    if (acpSupportsWorkerProfiles(deps.spec.agent)) {
+      this.prepareWorkerProfile = (input) => {
+        const session = this.live(input.sessionId)
+        return prepareAcpWorkerProfile(
+          session,
+          input,
+          () => this.children.sessions.get(input.sessionId) === session
+        )
+      }
+    }
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -105,18 +120,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
     this.children.endings.retire(sessionId, generation)
 
-  prepareCursorWorkerProfile: NonNullable<SessionAdapter['prepareCursorWorkerProfile']> = (
-    input
-  ) => {
-    const { sessionId } = input
-    const session = this.live(sessionId)
-    return this.cursorWorkerProfiles.prepare(
-      session,
-      input,
-      () => this.children.sessions.get(sessionId) === session
-    )
-  }
-
   async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
     const lost = this.children.sessions.get(input.sessionId)
     if (lost && lost.journalClosed !== null) {
@@ -133,7 +136,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(session)
     }
     const { sessionId, fence, signal } = input
-    const profileGeneration = input.executionOptions?.verifiedCursorWorker
+    const profileGeneration = verifiedWorkerGeneration(input.executionOptions)
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
@@ -156,13 +159,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
-        if (session.spec.agent === 'cursor') {
-          this.cursorWorkerProfiles.admit(
-            session,
-            profileGeneration,
-            this.children.sessions.get(sessionId) === session
-          )
-        }
+        acpWorkerProfiles.admit(session, profileGeneration, fence)
         session.turns.dispatch({
           clientMessageId: input.clientMessageId,
           prompt,

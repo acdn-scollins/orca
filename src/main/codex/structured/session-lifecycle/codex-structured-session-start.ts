@@ -19,7 +19,8 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
-import { openCodexThread } from '../threads/codex-structured-thread-open'
+import { openCodexThread, readCodexOpenedSettings } from '../threads/codex-structured-thread-open'
+import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import { catchUpCodexThread } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
@@ -115,10 +116,19 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
+  let openingReadback = false
+  const onStartReply = (reply: unknown) => {
+    const id = readCodexThreadId(reply)
+    if (id) {
+      start.setPrimaryThreadId(id)
+      attempt.window.appliedSettings.observe(readCodexOpenedSettings(reply))
+      openingReadback = true
+    }
+  }
   const opened = await waitForPromiseWithSignal(
     openCodexThread(
       connection,
-      { ...threadLaunch, commandEnv },
+      { ...threadLaunch, commandEnv, ...(input.workerProfile ? { onStartReply } : {}) },
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
       openInput.signal
@@ -127,7 +137,9 @@ export async function openCodexStructuredSession(
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
-  attempt.window.appliedSettings.observe(opened)
+  if (!openingReadback) {
+    attempt.window.appliedSettings.observe(opened)
+  }
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   if (
     translator &&
@@ -173,6 +185,9 @@ export async function openCodexStructuredSession(
       : (opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
+    ...(input.workerProfile && returnedTurns.length === 0
+      ? { workerProfileStart: true as const }
+      : {}),
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     events: input.events,
     account: start.account,

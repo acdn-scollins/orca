@@ -1,4 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { WorkerProfile } from '../../../../shared/orchestration/workers/worker-profile'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -35,5 +36,6 @@ export type CodexTurnInput = {
   executionOptions?: AgentSessionExecutionOptions
   signal?: AbortSignal
   isCurrent?: () => boolean
+  admitWorkerProfile?: (opening: boolean) => WorkerProfile | undefined
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
 }

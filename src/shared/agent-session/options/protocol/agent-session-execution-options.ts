@@ -8,7 +8,8 @@ export const AgentSessionExecutionOptionsSchema = z.object({
   fastMode: z.enum(['true', 'false']).optional(),
   serviceTier: z.string().min(1).max(64).optional(),
   interactionMode: z.enum(['default', 'plan']).optional(),
-  /** Host-issued generation pin for the opening task of a verified Cursor worker. */
+  /** Host-issued generation pin for a verified worker's opening task. */
+  verifiedWorkerProfile: z.string().length(36).optional(),
   verifiedCursorWorker: z.string().length(36).optional()
 })
 
@@ -34,5 +35,10 @@ export function agentSessionExecutionOptionsRecord(
 /** Exact picker domain; personality remains host-captured. */
 export const AgentSessionSelectionSchema = AgentSessionExecutionOptionsSchema.omit({
   personality: true,
+  verifiedWorkerProfile: true,
   verifiedCursorWorker: true
 }).strict()
+
+export function verifiedWorkerGeneration(options: AgentSessionExecutionOptions | undefined) {
+  return options?.verifiedWorkerProfile ?? options?.verifiedCursorWorker
+}

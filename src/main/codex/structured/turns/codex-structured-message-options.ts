@@ -10,6 +10,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
+import { admitCodexWorkerPrompt } from '../catalog/codex-worker-profile'
 import {
   compileCodexMessageOptions,
   codexMessageInputOptions,
@@ -109,6 +110,8 @@ export async function prepareCodexMessageDispatch(
   return {
     ...input,
     turnOptions,
+    admitWorkerProfile: (opening: boolean) =>
+      admitCodexWorkerPrompt(session, input.executionOptions, input.fence, opening),
     isCurrent: () =>
       registered() &&
       !session.ended &&

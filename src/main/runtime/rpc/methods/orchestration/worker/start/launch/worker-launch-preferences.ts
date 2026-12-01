@@ -6,14 +6,15 @@ import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { CursorWorkerProfile } from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
+import type { WorkerProfile } from '../../../../../../../../shared/orchestration/workers/worker-profile'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  config?: Readonly<Record<string, string>>
   context?: string
-  mode?: 'ask'
+  mode?: string
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
@@ -21,28 +22,40 @@ export type OrchestrationWorkerLaunchReceipt = {
   effective: OrchestrationWorkerLaunchSelection | null
 }
 
-export function requestedCursorWorkerProfile(args: {
+export function requestedWorkerProfile(args: {
   agent?: string
   model?: string
   effort?: string
+  verifyProfile?: true
+  sessionConfig?: Readonly<Record<string, string>>
   cursorContext?: string
   cursorMode?: 'ask'
   terminal?: string
-}): CursorWorkerProfile | undefined {
-  if (args.cursorContext === undefined && args.cursorMode === undefined) {
+}): WorkerProfile | undefined {
+  const legacy = args.cursorContext !== undefined || args.cursorMode !== undefined
+  const requested = args.verifyProfile || args.sessionConfig !== undefined
+  if (!(legacy || requested)) {
     return undefined
   }
-  if (args.agent !== 'cursor' || args.terminal || !args.model || !args.effort) {
+  if (legacy && (requested || args.agent !== 'cursor')) {
     throw new OrchestrationError(
       'invalid_argument',
-      'A verified Cursor profile requires a new worker with --agent cursor, --model, and --effort.'
+      'The legacy Cursor flags require --agent cursor and must be used alone for profile verification.'
+    )
+  }
+  if (!args.agent || args.terminal || !args.model || !args.effort) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A verified worker profile requires a new worker with --agent, --model, and --effort.'
     )
   }
   return {
     model: args.model,
     effort: args.effort,
-    ...(args.cursorContext === undefined ? {} : { context: args.cursorContext }),
-    ...(args.cursorMode === undefined ? {} : { mode: args.cursorMode })
+    config: args.sessionConfig ?? {
+      ...(args.cursorContext === undefined ? {} : { context: args.cursorContext }),
+      ...(args.cursorMode === undefined ? {} : { mode: args.cursorMode })
+    }
   }
 }
 

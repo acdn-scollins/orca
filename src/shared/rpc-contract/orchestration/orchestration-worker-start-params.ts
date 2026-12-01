@@ -30,6 +30,10 @@ export const WorkerStartParams = z
     agent: OptionalString,
     model: OptionalWorkerLaunchPreference,
     effort: OptionalWorkerLaunchPreference,
+    verifyProfile: z.literal(true).optional(),
+    sessionConfig: z
+      .record(z.string().regex(/^[a-z][a-z0-9-]{0,31}$/), OptionalWorkerLaunchPreference.unwrap())
+      .optional(),
     cursorContext: OptionalWorkerLaunchPreference,
     cursorMode: z.literal('ask').optional(),
     retryOf: OptionalString,

@@ -13,6 +13,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
   events?: StructuredAgentSessionEventSink
   signal?: AbortSignal
   startupOptions?: Readonly<Record<string, string>>
+  workerProfile?: StructuredAgentSessionStartupAttempt['workerProfile']
   attemptId?: string
 }): StructuredAgentSessionStartupAttempt {
   const { record } = input
@@ -29,6 +30,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
       ...(record.launchDirectory === undefined ? {} : { launchDirectory: record.launchDirectory })
     },
     ...(options ? { options } : {}),
+    ...(input.workerProfile ? { workerProfile: input.workerProfile } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(input.events ? { events: input.events } : {}),
     ...(input.signal ? { signal: input.signal } : {})

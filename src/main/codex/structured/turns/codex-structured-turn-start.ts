@@ -21,6 +21,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { isAgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -79,6 +80,7 @@ export async function startCodexTurn(
     }
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
+    const verified = input.admitWorkerProfile?.(true)
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
     if (input.turnOptions) {
@@ -89,12 +91,20 @@ export async function startCodexTurn(
         host.options.set(key, value)
       }
     }
+    const tier = verified?.config['service-tier']
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
         captureCodexMessageCompilerInputs(host),
         input.turnOptions ?? Object.fromEntries(host.options)
-      )
+      ),
+      ...(verified
+        ? {
+            model: verified.model,
+            effort: verified.effort,
+            ...(tier === undefined ? {} : { serviceTier: tier })
+          }
+        : {})
     }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
@@ -230,6 +240,10 @@ export async function dispatchCodexTurn(
   try {
     answer = await startCodexTurn(session, { ...input, timeoutMs, onReply })
   } catch (error) {
+    if (isAgentSessionOptionRejectedError(error)) {
+      session.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
     }
