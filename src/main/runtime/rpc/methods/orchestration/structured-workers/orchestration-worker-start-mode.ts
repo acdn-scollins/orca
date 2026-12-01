@@ -40,11 +40,13 @@ export function decideWorkerStartMode(args: {
   settings: AgentLaunchModeSettings | null | undefined
   /** The caller's lineage starts its workers as chats, whatever the settings say. */
   chatLineage?: boolean
+  requireStructured?: boolean
 }): WorkerStartModeReceipt {
   return decideAgentLaunchMode({
     placement: args.params,
     settings: args.settings,
     chatLineage: args.chatLineage,
+    ...(args.requireStructured ? { surface: 'chat' as const } : {}),
     vocabulary: WORKER_START_VOCABULARY
   })
 }

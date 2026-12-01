@@ -43,12 +43,14 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { AcpCursorWorkerProfiles } from '../options/acp-cursor-worker-profile'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: AcpStructuredSessionAdapterDeps['atRestCommands']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly cursorWorkerProfiles = new AcpCursorWorkerProfiles()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     this.children = new AcpStructuredChildren(deps)
@@ -103,6 +105,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
     this.children.endings.retire(sessionId, generation)
 
+  prepareCursorWorkerProfile: NonNullable<SessionAdapter['prepareCursorWorkerProfile']> = (
+    input
+  ) => {
+    const { sessionId } = input
+    const session = this.live(sessionId)
+    return this.cursorWorkerProfiles.prepare(
+      session,
+      input,
+      () => this.children.sessions.get(sessionId) === session
+    )
+  }
+
   async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
     const lost = this.children.sessions.get(input.sessionId)
     if (lost && lost.journalClosed !== null) {
@@ -119,12 +133,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(session)
     }
     const { sessionId, fence, signal } = input
+    const profileGeneration = input.executionOptions?.verifiedCursorWorker
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
       const optionsApplied = await applyAcpMessageOptions(
         session,
-        input.executionOptions,
+        profileGeneration === undefined ? input.executionOptions : undefined,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () =>
           this.children.sessions.get(input.sessionId) === session && session.journalClosed === null,
@@ -140,13 +155,20 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
-      const commit = fallback.admitting(() =>
+      const commit = fallback.admitting(() => {
+        if (session.spec.agent === 'cursor') {
+          this.cursorWorkerProfiles.admit(
+            session,
+            profileGeneration,
+            this.children.sessions.get(sessionId) === session
+          )
+        }
         session.turns.dispatch({
           clientMessageId: input.clientMessageId,
           prompt,
           requestedAt: input.requestedAt ?? this.now()
         })
-      )
+      })
       await admitStructuredAgentSessionInput(input.admitFreshInput, commit)
       // Admission precedes provider confirmation of the send.
       return { state: 'admitted' }

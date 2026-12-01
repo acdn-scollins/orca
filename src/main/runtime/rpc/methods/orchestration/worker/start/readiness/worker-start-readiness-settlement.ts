@@ -15,6 +15,11 @@ import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import type {
+  CursorWorkerProfile,
+  VerifiedCursorWorkerProfile
+} from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
+import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import {
   describeUnobservedWorkerTurnStart,
   observeWorkerTurnStart,
@@ -45,6 +50,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   launchedAgent: string | null
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
+  cursorProfile?: CursorWorkerProfile
   mode: WorkerStartModeReceipt
   /** The caller's timeout, as the receipt reports it. */
   timeoutMs: number
@@ -53,9 +59,28 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   effects: WorkerEffect[]
   terminalRevealWarning: string | undefined
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
-  onStage: (stage: 'dispatch_input' | 'turn_observation') => void
+  onStage: (stage: 'cursor_profile' | 'dispatch_input' | 'turn_observation') => void
 }): Promise<unknown> {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
+
+  let verifiedCursor: VerifiedCursorWorkerProfile | undefined
+  if (args.cursorProfile) {
+    args.onStage('cursor_profile')
+    if (!structuredSession || db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+      throw new Error('The structured Cursor worker is unavailable for profile verification.')
+    }
+    db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'cursor_profile' })
+    verifiedCursor = await structuredSession.host.entry.prepareCursorWorkerProfile(
+      structuredSession.identity.sessionId,
+      args.cursorProfile,
+      args.readinessDeadline
+    )
+    if (db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+      throw new Error('The Cursor worker stopped before its task was dispatched.')
+    }
+    args.launchReceipt.effective = { agent: 'cursor', ...verifiedCursor.profile }
+    recordWorkerLaunchObservation(db, args.dispatchId, args.launchReceipt)
+  }
 
   args.onStage('dispatch_input')
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
@@ -75,6 +100,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     devMode: args.devMode,
     requestId: args.requestId,
     launchedAgent: args.launchedAgent,
+    verifiedCursor,
     readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
   })
   effects.push({

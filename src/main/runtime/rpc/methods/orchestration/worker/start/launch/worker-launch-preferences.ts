@@ -6,16 +6,44 @@ import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { CursorWorkerProfile } from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  context?: string
+  mode?: 'ask'
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: OrchestrationWorkerLaunchSelection | null
+}
+
+export function requestedCursorWorkerProfile(args: {
+  agent?: string
+  model?: string
+  effort?: string
+  cursorContext?: string
+  cursorMode?: 'ask'
+  terminal?: string
+}): CursorWorkerProfile | undefined {
+  if (args.cursorContext === undefined && args.cursorMode === undefined) {
+    return undefined
+  }
+  if (args.agent !== 'cursor' || args.terminal || !args.model || !args.effort) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A verified Cursor profile requires a new worker with --agent cursor, --model, and --effort.'
+    )
+  }
+  return {
+    model: args.model,
+    effort: args.effort,
+    ...(args.cursorContext === undefined ? {} : { context: args.cursorContext }),
+    ...(args.cursorMode === undefined ? {} : { mode: args.cursorMode })
+  }
 }
 
 export function createWorkerLaunchReceipt(args: {

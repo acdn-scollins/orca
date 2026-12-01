@@ -28,6 +28,7 @@ import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
+import { assertWorkerStartRoute } from './start/launch/worker-start-validation'
 import {
   linkWorkerToQuestion,
   openQuestionReminder,
@@ -71,13 +72,7 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.origin !== undefined && startParams.on) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'worker-start --item starts workers on this computer, where the item is. No effects were applied.',
-      { effectsApplied: false }
-    )
-  }
+  assertWorkerStartRoute(startParams, orchestrationCaller?.kind === 'peer')
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx)

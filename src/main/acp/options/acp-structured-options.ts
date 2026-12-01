@@ -56,7 +56,7 @@ export class AcpStructuredOptions {
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: (command: AvailableCommand) => boolean = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
-  private resolvesConfig = false
+  newSession = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -119,7 +119,7 @@ export class AcpStructuredOptions {
   ): void {
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
-    this.resolvesConfig = origin === 'new'
+    this.newSession = origin === 'new'
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -145,7 +145,7 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (this.newSession || this.picked.has(key) || this.unobservedCurrent.has(key)) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
@@ -290,7 +290,7 @@ export class AcpStructuredOptions {
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
     const { models, current } = this.read()
     return unpickedSessionConfiguredChoice({
-      resolvesConfig: this.resolvesConfig,
+      resolvesConfig: this.newSession,
       picked: this.picked,
       models,
       current

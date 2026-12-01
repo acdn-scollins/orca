@@ -77,7 +77,7 @@ export function sendStructuredAgentSessionTurn(
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
   } & Parameters<typeof sendTellingAdmitted>[2] &
-    Pick<StructuredSendAdmissionParams, 'expectedContinuationLaunch'>,
+    Pick<StructuredSendAdmissionParams, 'expectedContinuationLaunch' | 'verifiedCursorWorker'>,
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)

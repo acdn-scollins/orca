@@ -10,14 +10,35 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
+  requestedCursorWorkerProfile,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
+import type { CursorWorkerProfile } from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
 
-type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
+export type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences> & {
+  cursorProfile?: CursorWorkerProfile
+}
 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
+
+export function assertWorkerStartRoute(params: WorkerStartInput, peer: boolean): void {
+  if ((params.cursorContext || params.cursorMode) && (params.on || peer)) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'Verified Cursor profiles require a local structured worker on the Run host.',
+      { effectsApplied: false }
+    )
+  }
+  if (params.origin !== undefined && params.on) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'worker-start --item starts workers on this computer, where the item is. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+}
 
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
@@ -59,6 +80,7 @@ export function prepareLocalWorkerStart(args: {
   openCodeModelLaunchSupported?: boolean
 }): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
   const { params, createsWorktree, runtime } = args
+  const cursorProfile = requestedCursorWorkerProfile(params)
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -75,16 +97,21 @@ export function prepareLocalWorkerStart(args: {
       'Creation and setup options apply only to new-child or new-top-level worktrees.'
     )
   }
-  return resolveWorkerStartAgent({
+  const resolved = resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
     createsWorktree,
     terminal: params.terminal,
     agent: params.agent,
-    model: params.model,
-    effort: params.effort,
+    model: cursorProfile ? undefined : params.model,
+    effort: cursorProfile ? undefined : params.effort,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
+  if (cursorProfile) {
+    resolved.launch.cursorProfile = cursorProfile
+    resolved.launch.receipt = { requested: { agent: 'cursor', ...cursorProfile }, effective: null }
+  }
+  return resolved
 }
 
 export function prepareFederationAttachmentWorkerStart(args: {

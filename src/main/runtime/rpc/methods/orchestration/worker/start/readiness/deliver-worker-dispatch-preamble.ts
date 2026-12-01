@@ -14,6 +14,7 @@ import { buildDispatchPreamble } from '../../../../../../orchestration/workers/l
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
+import type { VerifiedCursorWorkerProfile } from '../../../../../../../../shared/orchestration/workers/cursor-worker-profile'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
@@ -45,6 +46,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   launchedAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
+  verifiedCursor?: VerifiedCursorWorkerProfile
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -92,6 +94,16 @@ export async function deliverWorkerDispatchPreamble(args: {
       dispatchId: args.dispatchId,
       preamble,
       from: workerTaskSource(args),
+      ...(args.verifiedCursor
+        ? {
+            verifiedCursor: args.verifiedCursor,
+            beforeRun: () => {
+              if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+                throw new Error('The Cursor worker stopped before its task was dispatched.')
+              }
+            }
+          }
+        : {}),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
     return {

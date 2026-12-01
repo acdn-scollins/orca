@@ -9,6 +9,8 @@ type LaunchChoice = {
   agent?: string | null
   model?: string | null
   effort?: string | null
+  context?: string
+  mode?: 'ask'
 }
 
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
@@ -17,7 +19,7 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   blockedReason?: string
   screen?: string
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice }
+  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
   recovery?: string
   stage?: string
   turnStart?: string
@@ -60,6 +62,7 @@ type WorkerStartFields = {
   agent?: string
   model?: string
   effort?: string
+  launch?: WorkerStartAgentReceipt['launch']
   mode?: string
   modeDetail?: string
   terminal?: string
@@ -95,6 +98,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,
+        launch: requested?.context || requested?.mode ? value.launch : undefined,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.

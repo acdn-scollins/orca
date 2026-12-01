@@ -1,5 +1,9 @@
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
+  CursorWorkerProfile,
+  CursorWorkerProfilePreparation
+} from '../../../../shared/orchestration/workers/cursor-worker-profile'
+import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -183,6 +187,7 @@ export type StructuredAgentSessionSetOptionInput = {
 type AdapterControls = StructuredAgentSessionAdapterStop & StructuredAgentSessionAdapterPermission
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
+  prepareCursorWorkerProfile?(input: CursorWorkerProfilePreparation): Promise<CursorWorkerProfile>
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(

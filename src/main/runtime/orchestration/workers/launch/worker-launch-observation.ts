@@ -8,7 +8,9 @@ const object = z.record(z.string(), z.unknown())
 const selection = z.object({
   agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH).nullable()),
   model: salvagedOptional('model', z.string().nullable()),
-  effort: salvagedOptional('effort', z.string().nullable())
+  effort: salvagedOptional('effort', z.string().nullable()),
+  context: salvagedOptional('context', z.string()),
+  mode: salvagedOptional('mode', z.literal('ask'))
 })
 const launch = z.object({
   requested: salvagedOptional('requested', selection),

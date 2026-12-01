@@ -7,7 +7,9 @@ export const AgentSessionExecutionOptionsSchema = z.object({
   personality: z.string().min(1).max(64).optional(),
   fastMode: z.enum(['true', 'false']).optional(),
   serviceTier: z.string().min(1).max(64).optional(),
-  interactionMode: z.enum(['default', 'plan']).optional()
+  interactionMode: z.enum(['default', 'plan']).optional(),
+  /** Host-issued generation pin for the opening task of a verified Cursor worker. */
+  verifiedCursorWorker: z.string().length(36).optional()
 })
 
 export type AgentSessionExecutionOptions = z.infer<typeof AgentSessionExecutionOptionsSchema>
@@ -31,5 +33,6 @@ export function agentSessionExecutionOptionsRecord(
 
 /** Exact picker domain; personality remains host-captured. */
 export const AgentSessionSelectionSchema = AgentSessionExecutionOptionsSchema.omit({
-  personality: true
+  personality: true,
+  verifiedCursorWorker: true
 }).strict()

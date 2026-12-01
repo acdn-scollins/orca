@@ -3,7 +3,6 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
 
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
@@ -26,6 +25,8 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { WorkerStartLaunch } from '../launch/worker-start-validation'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -63,10 +64,7 @@ type WorkerAgentPlacementArgs = {
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   agent: TuiAgent | undefined
-  launch: {
-    preferences: AgentLaunchPreferences | undefined
-    receipt: OrchestrationWorkerLaunchReceipt
-  }
+  launch: WorkerStartLaunch
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
@@ -231,7 +229,7 @@ function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
   session: WorkerStructuredSession | null
 ): OrchestrationWorkerLaunchReceipt {
-  if (!session) {
+  if (!session || args.launch.cursorProfile) {
     return args.launch.receipt
   }
   const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
@@ -273,6 +271,12 @@ function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (args.launch.cursorProfile) {
+        throw new OrchestrationError(
+          'capability_unsupported',
+          'This execution host cannot start a structured Cursor worker to verify its profile.'
+        )
+      }
       recordSurfaceStage(worktreeId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,

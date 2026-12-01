@@ -6,10 +6,15 @@ import {
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { chatWorkerMode, type chatAssigneeOf } from '../../chat-assignee-admission'
+import type { WorkerStartLaunch } from './launch/worker-start-validation'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
   decideWorkerStartMode,
-  readWorkerStartModeSettings
+  readWorkerStartModeSettings,
+  resolveWorkerStartModeOnHost
 } from '../../structured-workers/orchestration-worker-start-mode'
 
 /** Workers started from a persistent agent's home, and every worker under them at any depth, start
@@ -73,6 +78,40 @@ export function lineageModeForResolvedAgent(
     settings: readWorkerStartModeSettings(runtime),
     chatLineage: true
   })
+}
+
+export async function settleLocalWorkerStartMode(
+  runtime: OrcaRuntimeService,
+  start: Parameters<typeof lineageModeForResolvedAgent>[2] & {
+    mode: ReturnType<typeof decideWorkerStartMode>
+    launch: WorkerStartLaunch
+    resolvedWorktree?: { id: string }
+    agent: TuiAgent | undefined
+    chat: ReturnType<typeof chatAssigneeOf>
+  }
+) {
+  const { agent, launch } = start
+  const decided = launch.cursorProfile
+    ? decideWorkerStartMode({
+        params: { ...start.params, agent },
+        settings: null,
+        requireStructured: true
+      })
+    : lineageModeForResolvedAgent(runtime, start.mode, start)
+  const mode = await resolveWorkerStartModeOnHost(
+    runtime,
+    decided,
+    start.resolvedWorktree?.id,
+    agent
+  )
+  if (launch.cursorProfile && mode.mode !== 'structured') {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `This worker cannot verify a Cursor profile. ${mode.detail}`,
+      { effectsApplied: false }
+    )
+  }
+  return chatWorkerMode(mode, start.chat)
 }
 
 /** A lineage start that had to take a terminal says why on its item too, where its owner looks.

@@ -36,6 +36,9 @@ export type StructuredSessionTurn = {
   delivery: AgentTurnDelivery
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
+  /** In-process pin issued by the provider profile preflight. */
+  verifiedCursorWorker?: string
+  selection?: Readonly<Record<string, string>>
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
 }
@@ -140,6 +143,7 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
+    ...(turn.selection ? { selection: turn.selection } : {}),
     delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
   })
   const result = await send.host.send(
@@ -147,6 +151,7 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
+      ...(turn.verifiedCursorWorker ? { verifiedCursorWorker: turn.verifiedCursorWorker } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )

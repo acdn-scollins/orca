@@ -45,6 +45,7 @@ import {
   type StructuredWorkerIdentity
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import type { VerifiedCursorWorkerProfile } from '../../../../../../shared/orchestration/workers/cursor-worker-profile'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -261,6 +262,8 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
+  verifiedCursor?: VerifiedCursorWorkerProfile
+  beforeRun?: () => void
 }): Promise<'accepted' | 'pending' | 'starting'> {
   const body: AgentJournalMessageItem = {
     kind: 'message',
@@ -282,7 +285,17 @@ export async function sendStructuredWorkerPreamble(args: {
       body,
       delivery: 'now',
       operationId: mintAgentSessionOperationId(Date.now()),
-      expectedRuntimeFence: fence
+      expectedRuntimeFence: fence,
+      ...(args.verifiedCursor
+        ? {
+            verifiedCursorWorker: args.verifiedCursor.generation,
+            selection: {
+              model: args.verifiedCursor.profile.model,
+              effort: args.verifiedCursor.profile.effort
+            }
+          }
+        : {}),
+      ...(args.beforeRun ? { beforeRun: args.beforeRun } : {})
     }
   })
   if (outcome.kind === 'refused') {
