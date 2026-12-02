@@ -4,6 +4,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
 
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -63,6 +64,7 @@ type WorkerAgentPlacementArgs = {
   resolvedWorktree: PlacedWorktree | undefined
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
+  parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
   launch: WorkerStartLaunch
   effects: WorkerEffect[]
@@ -260,6 +262,7 @@ function workerSurfaceFactory(
         worktreeId,
         agent,
         dispatchId: args.dispatchId,
+        parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects
       })

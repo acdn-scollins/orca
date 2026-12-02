@@ -5,12 +5,28 @@ import type {
 import { WorkerProfileGate } from '../../native-chat/agent-session-wire/providers/worker-profile-gate'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import { acpSelectChoices } from './acp-select-choices'
 
 export const acpWorkerProfiles = new WorkerProfileGate<AcpStructuredSession>()
 
-export function acpSupportsWorkerProfiles(agent: string): boolean {
-  return agent === 'cursor' || agent === 'devin'
+export function bindAcpWorkerProfile(
+  agent: string,
+  live: (sessionId: string) => AcpStructuredSession,
+  children: { sessions: ReadonlyMap<string, AcpStructuredChild> }
+) {
+  if (agent !== 'cursor' && agent !== 'devin') {
+    return undefined
+  }
+  return (input: WorkerProfilePreparation & { sessionId: string }) => {
+    const { sessionId } = input
+    const session = live(sessionId)
+    return prepareAcpWorkerProfile(
+      session,
+      input,
+      () => children.sessions.get(sessionId) === session
+    )
+  }
 }
 
 function profileOption(
@@ -91,7 +107,7 @@ function readProfile(session: AcpStructuredSession, request: WorkerProfile): Wor
   }
 }
 
-export function prepareAcpWorkerProfile(
+function prepareAcpWorkerProfile(
   session: AcpStructuredSession,
   request: WorkerProfilePreparation,
   registered: () => boolean

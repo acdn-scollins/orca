@@ -13,6 +13,8 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { CodexOpenContext } from '../session-lifecycle/codex-structured-session-start'
 import {
   readCodexSandboxPolicy,
   type CodexSandboxPolicy
@@ -35,7 +37,7 @@ function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
 
-export function readCodexOpenedSettings(
+function readCodexOpenedSettings(
   value: unknown
 ): Pick<CodexOpenedThread, 'model' | 'effort' | 'serviceTier'> {
   const result = readRecord(value)
@@ -48,6 +50,44 @@ export function readCodexOpenedSettings(
       ? { serviceTier: nonEmptyString(result.serviceTier) }
       : {})
   }
+}
+
+export async function openCodexThreadWithSettings(
+  context: Pick<
+    CodexOpenContext,
+    'attempt' | 'input' | 'deps' | 'connection' | 'setPrimaryThreadId'
+  >,
+  launch: Parameters<typeof openCodexThread>[1],
+  signal: AbortSignal,
+  assertCurrent: () => void
+): Promise<CodexOpenedThread> {
+  const { attempt, input, deps, connection, setPrimaryThreadId } = context
+  const settings = attempt.window.appliedSettings
+  let openingReadback = false
+  const onStartReply = (reply: unknown) => {
+    const id = readCodexThreadId(reply)
+    if (id) {
+      setPrimaryThreadId(id)
+      settings.observe(readCodexOpenedSettings(reply))
+      openingReadback = true
+    }
+  }
+  const opened = await waitForPromiseWithSignal(
+    openCodexThread(
+      connection,
+      { ...launch, ...(input.workerProfile ? { onStartReply } : {}) },
+      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
+      deps.requestTimeoutMs ?? null,
+      signal
+    ),
+    signal
+  )
+  assertCurrent()
+  setPrimaryThreadId(opened.threadId)
+  if (!openingReadback) {
+    settings.observe(opened)
+  }
+  return opened
 }
 
 /** Only this thread-specific resume error proves no rollout; archived resumes report "is archived". */
@@ -243,9 +283,6 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   }
   if (approval === 'on-request' && reviewer === 'auto_review' && workspace) {
     return 'auto'
-  }
-  if (approval === 'never' && reviewer === 'user' && full) {
-    return 'full-access'
   }
   if (readOnly) {
     return 'read-only'

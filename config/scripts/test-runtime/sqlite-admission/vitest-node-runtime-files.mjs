@@ -4,12 +4,16 @@ import { findSqliteRuntimeTests } from './vitest-sqlite-runtime-scan.mjs'
 const NODE_RUNTIME_INCLUDE = [
   // Recovery exercises Node's SQLite backup and read-only reopen semantics.
   'config/scripts/local-fork-recovery.test.mjs',
+  // Counts Node filesystem calls through live ESM builtins, matching Electron main.
+  'src/shared/agent-hook-listener/claude-session-continuation.performance.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
   'src/renderer/src/components/terminal-pane/pty-transport/input/pty-input-write-queue.test.ts',
+  // Node ws honors options.agent (matching Electron main and orcad); Bun's built-in ws ignores agent.
+  'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

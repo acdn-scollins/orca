@@ -1,6 +1,6 @@
 # Orca Local
 
-This fork follows the behavior described by [sglanzer/orca's local fork guide](https://github.com/sglanzer/orca/blob/427763d/LOCAL-FORK.md). This update integrates original Orca `v1.4.273`, commit `7027c7ecce594d2295c47e9afc9004b1eb6c83bb`, over the previous `v1.4.255` base `084ce0eebbdda3f665251984804f2238be666296`. See the November 24 update record below for current qualification and remaining limits; the November 9 records describe the previous build. The colleague's `v1.4.224` fork is a historical reference; use this checkout's commands and recovery implementation.
+This fork follows the behavior described by [sglanzer/orca's local fork guide](https://github.com/sglanzer/orca/blob/427763d/LOCAL-FORK.md). The December 2 candidate integrates original Orca `v1.4.287`, commit `2b532cbb78828706c43415fb5052adddca152c19`, over the previous `v1.4.273` source base `7027c7ecce594d2295c47e9afc9004b1eb6c83bb`. The November 24 record describes the installed build at the start of this update. The colleague's `v1.4.224` fork is a historical reference. Use this checkout's commands and recovery implementation.
 
 `oc-clean-local-build` is the single maintained product branch and the fork's GitHub default. Build and run from the permanent checkout at `/Users/scolnz/accedian/git/orca`. Upstream-update branches are temporary candidates; retire them after promotion and first-use validation.
 
@@ -10,7 +10,7 @@ OpenClaw session discovery, state-directory environment forwarding, automation d
 
 Use Node 24, the pnpm version pinned in `package.json`, and the Bun version in `config/.bun-version`. Install the platform's native build tools described in [CONTRIBUTING.md](../.github/CONTRIBUTING.md#local-setup). Keep this checkout in a permanent location.
 
-For `v1.4.273`, the pins are Node 24, pnpm 12.18.0, Bun 1.4.4, and Electron 43.8.10. Check executable versions rather than assuming the shell's defaults match. After activating Node 24, a project-local pnpm bootstrap on POSIX shells is:
+For `v1.4.287`, the pins are Node 24, pnpm 12.18.0, Bun 1.4.4, and Electron 45.4.1. Check executable versions rather than assuming the shell's defaults match. After activating Node 24, a project-local pnpm bootstrap on POSIX shells is:
 
 ```sh
 npm install --prefix .tmp/fork-tools --no-save --package-lock=false --ignore-scripts pnpm@12.18.0
@@ -54,7 +54,7 @@ For example, this command on an Apple Silicon Mac produces a template for **macO
 env ORCAD_OMIT_AGENT_BROWSER=0 pnpm run build:orcad-template --targets darwin-arm64
 ```
 
-Choose the actual target list when building for SSH hosts; `--targets` accepts a comma-separated subset of the targets in `src/shared/node-runtime-pin.ts`. For example, Linux x64 with glibc uses `linux-x64-glibc`, whose verified native slot must first be built on a compatible Linux x64 runner. On PowerShell, set `$env:ORCAD_OMIT_AGENT_BROWSER = '0'` before the `pnpm` command instead of using `env`. Omitting `--targets` requests the entire platform matrix and requires all corresponding slots.
+Choose the actual target list when building for SSH hosts; `--targets` accepts a comma-separated subset of the targets in `src/shared/node-runtime/node-runtime-pin.ts`. For example, Linux x64 with glibc uses `linux-x64-glibc`, whose verified native slot must first be built on a compatible Linux x64 runner. On PowerShell, set `$env:ORCAD_OMIT_AGENT_BROWSER = '0'` before the `pnpm` command instead of using `env`. Omitting `--targets` requests the entire platform matrix and requires all corresponding slots.
 
 A server JavaScript compile and static scan can verify the current fork's server entry without creating this deployable template. A complete target template also needs its native files, pinned Node reference, child entries, web assets, and verified manifest. Building either artifact does not connect to or update a remote host.
 
@@ -100,7 +100,7 @@ The installer remembers the checkout, Node executable, profile, and recovery-roo
 
 ## Updates and verification
 
-Quit the source app before updating this branch. Preserve a closed-profile archive and the Codex history outside that profile before a version change: current upstream can migrate native chat storage and link shared account history into the normal `~/.codex` store. Restoring only `orca-local` is not a complete rollback for those changes. Pull reviewed changes from this fork's `oc-clean-local-build` branch with `git pull --ff-only`, then repeat dependency installation and the build commands above. Reopen the same launcher and profile. This pulls published fork updates; importing original Orca changes is a separate maintenance operation described below.
+Use **Quit Orca Local** (⌘Q) before updating this branch on macOS. This normal Quit leaves daemon-backed terminals and scrollback available for reattachment. **Quit Completely…** stops terminal sessions and agents and retires their tabs. Wait for the old supervisor’s final snapshot and verify that the profile files are quiescent before archiving. Preserve a pinned recovery generation outside rolling retention, a full closed-profile archive, external Codex history, and the matching old build before a version change: current upstream can migrate native chat storage and link shared account history into the normal `~/.codex` store. Restoring only `orca-local` is not a complete rollback for those changes. Pull reviewed changes from this fork's `oc-clean-local-build` branch with `git pull --ff-only`, then repeat dependency installation and the build commands above. Reopen the same launcher and profile. This pulls published fork updates; importing original Orca changes is a separate maintenance operation described below.
 
 Run the recovery checks against disposable synthetic data after building:
 
@@ -125,10 +125,10 @@ On November 3, 2026, original `main` was observed at `39d02ae0bcecc6a15fd1a37cf4
 
 ### 1. Prepare an update candidate
 
-- Keep `origin` pointed at `acdn-scollins/orca`. Add an `upstream` remote for `https://github.com/stablyai/orca.git` if absent; otherwise verify its URL before fetching.
+- Keep `origin` pointed at `acdn-scollins/orca`. Add an `upstream` remote for `git@github.com:stablyai/orca.git` if absent; otherwise verify its URL before fetching.
 - Start with a clean working tree and verify the published fork branch. Record the fork commit, selected upstream SHA, dependency/runtime pins, and existing verification results.
 - Create a temporary update branch from the published `oc-clean-local-build` tip in a separate checkout. Merge the selected upstream SHA there, preserving published history. Do not rebase the published fork or force-push it.
-- Use a separate disposable profile and recovery root for candidate checks. Keep the permanent checkout, installed launcher, and normal profile on the existing build until the candidate is accepted.
+- Use a separate disposable home, profile, and recovery root for candidate checks. Pass the repository’s mock Keychain flags to hidden macOS Electron runs. Keep the permanent checkout, installed launcher, and normal profile on the existing build until the candidate is accepted.
 
 ### 2. Review the fork's behavioral contract
 
@@ -386,3 +386,12 @@ The permanent build uses Node 24, pnpm 12.18.0, Bun 1.4.4 and Electron 43.8.10. 
 The installed build is qualified for this Mac's architecture, not universal packaging or live remote/mobile deployments. No authenticated provider conversation or migration of the live profile is claimed: first startup through the existing Dock launcher performs normal upstream startup against that preserved profile.
 
 For rollback, quit Orca, preserve post-update data separately, and use the matching old code/output/dependencies/runtime with the saved closed profile. Codex history can live outside that profile; restore it only with its owning Codex processes stopped and after preserving newer history. Do not overwrite active SQLite files or assume that restoring source alone reverses storage migrations. Keep the private preservation root until first use and persistence are accepted.
+
+## Update candidate, December 2, 2026
+
+- Installed source and rollback anchor at the start of this update: `97ed5d18257c39f48fe9e92005d9969843c21c72` (`v1.4.273`). The temporary candidate starts from published fork tip `85092f8a4b59020eb8d5a075e60f25746ba0ccc5`, which adds two structured worker profile verification commits.
+- Fetched `main` at `55e65a64d6cae8d66de2232237f67229ffcb8992`, 3,057 commits in `v1.4.273..main`. Selected the latest stable desktop release, [`v1.4.287`](https://github.com/stablyai/orca/releases/tag/v1.4.287), with 2,764 commits in `v1.4.273..v1.4.287`. The release retains opt-in Rust terminal-host selection on macOS. The newer main branch enables it by default and is deferred pending separate evidence for terminal handover from the installed fork.
+- The tagged upstream E2E app built successfully. Its Linux headless run reported 47 passed, four skipped, and two failures in the onboarding retry and active workspace-card rename assertions. See the [tagged E2E run](https://github.com/stablyai/orca/actions/runs/46868327285).
+- The two upstream release branches diverge. The three-way content merge uses the previous release as the base to carry forward the fork's net changes over the selected source. The resulting Git merge retains the exact published fork and upstream release as parents.
+- The candidate uses Node 24.22.3, pnpm 12.18.0, Bun 1.4.4, and Electron 45.4.1. The host-only macOS helper build now covers menu bar and socket owner in addition to the previous four helpers.
+- The permanent checkout, normal profile, existing app, and installed Dock launcher stay on the installed build during qualification. Cutover requires a fresh backup after Quit, a fast-forward and rebuild in the permanent checkout, and a separate launch decision. Reinstall the Dock launcher only if its recorded paths change.

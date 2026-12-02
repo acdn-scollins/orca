@@ -22,7 +22,6 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   'prime-agent': 'Prime Agent',
   qoder: 'Qoder CLI',
   'qoder-cn': 'Qoder CLI China',
-  gemini: 'Gemini',
   antigravity: 'Antigravity',
   aider: 'Aider',
   goose: 'Goose',
@@ -49,8 +48,10 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   jcode: 'Jcode'
 }
 
-/** Derive the exhaustive list here so shared modules need no renderer import. */
-export const ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES) as readonly TuiAgent[]
+/** Agents that can expose a shortcut; display names also cover historical records. */
+export const ALL_TUI_AGENTS = (Object.keys(TUI_AGENT_DISPLAY_NAMES) as TuiAgent[]).filter(
+  (agent) => agent !== 'openclaw'
+)
 
 /** The display name of `agent`, or null when it names no TUI agent. */
 export function tuiAgentDisplayName(agent: string): string | null {

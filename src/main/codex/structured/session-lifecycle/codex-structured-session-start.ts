@@ -1,4 +1,7 @@
-import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
+import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
+import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
+import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   throwIfSignalAborted,
@@ -19,9 +22,8 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
-import { openCodexThread, readCodexOpenedSettings } from '../threads/codex-structured-thread-open'
-import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
-import { catchUpCodexThread } from '../threads/codex-structured-thread-catch-up'
+import { openCodexThreadWithSettings } from '../threads/codex-structured-thread-open'
+import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
@@ -34,6 +36,7 @@ import { codexMessageInputOptions } from '../../../../shared/agent-session/optio
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
   CODEX_DEFAULT_SERVICE_TIER,
+  openedCodexServiceTier,
   reportedCodexThreadOptions
 } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
@@ -48,7 +51,7 @@ import {
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
-type CodexOpenContext = {
+export type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
   deps: CodexStructuredSessionAdapterDeps
   launch: CodexStructuredLaunch
@@ -116,73 +119,97 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
-  let openingReadback = false
-  const onStartReply = (reply: unknown) => {
-    const id = readCodexThreadId(reply)
-    if (id) {
-      start.setPrimaryThreadId(id)
-      attempt.window.appliedSettings.observe(readCodexOpenedSettings(reply))
-      openingReadback = true
-    }
-  }
-  const opened = await waitForPromiseWithSignal(
-    openCodexThread(
-      connection,
-      { ...threadLaunch, commandEnv, ...(input.workerProfile ? { onStartReply } : {}) },
-      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
-      deps.requestTimeoutMs ?? null,
-      openInput.signal
-    ),
-    openInput.signal
+  const opened = await openCodexThreadWithSettings(
+    start,
+    { ...threadLaunch, commandEnv },
+    openInput.signal,
+    current
   )
-  current()
-  start.setPrimaryThreadId(opened.threadId)
-  if (!openingReadback) {
-    attempt.window.appliedSettings.observe(opened)
-  }
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
+  // A kept app-server's output since the last ack is replayed in order instead of history catch-up.
+  const keptRunning = connection.relay?.reattached === true
+  // A kept run on a shared server replays nothing: it catches up from history, then reads its
+  // running state (numbering, commands, helpers) as a replayed one does.
+  const rebuilt = connection.relay?.rebuilt === true
+  const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
+  const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
+    connection,
+    sessionId,
+    subagentExecutions: start.subagentExecutions,
+    assertCurrent: current,
+    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
+    ...(deps.logger ? { logger: deps.logger } : {})
+  })
   if (
+    !keptRunning &&
     translator &&
     input.events &&
     (returnedTurns.length > 0 || (launch.resumeThreadId !== null && !opened.supersededThreadId))
   ) {
-    const sink = input.events
     await waitForPromiseWithSignal(
-      withStructuredHistoryInvocation(attempt, openInput.signal, (signal) =>
-        catchUpCodexThread({
-          connection,
-          threadId: opened.threadId,
-          sessionId,
-          sink,
-          returnedTurns,
-          paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
-          subagentExecutions: start.subagentExecutions,
-          onReceipt: (clientMessageId, providerIdentity) =>
-            deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity }),
-          signal,
-          assertCurrent: current,
-          ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-          ...(deps.logger ? { logger: deps.logger } : {})
-        })
-      ),
+      catchUp(input.events, opened.threadId, {
+        returnedTurns,
+        paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
+        liveTurns: rebuilt,
+        // What it sees of its helpers leads their rebuild.
+        ...(rebuilt
+          ? {
+              onSpawn: (child, turnId, item) =>
+                leads.spawned.set(child, { threadId: opened.threadId, turnId, item }),
+              onHelperCards: (cards) => Object.assign(leads, cards),
+              onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts })
+            }
+          : {}),
+        onReceipt: (clientMessageId, providerIdentity) =>
+          deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity })
+      }),
       openInput.signal
     )
     current()
   }
-  const configured =
-    opened.serviceTier === undefined
+  // The agent's own state first; the replay released after it only fills in content.
+  const events = input.events
+  const keptHelpers: Parameters<typeof reopenKeptCodexState>[0]['helpers'] =
+    rebuilt && events
+      ? {
+          leads,
+          executions: start.subagentExecutions,
+          catchUp: (threadId, helper, onSpawn, onTurnIds, timeoutMs) =>
+            catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
+        }
+      : undefined
+  const kept: KeptCodexSnapshot =
+    (keptRunning || rebuilt) && translator
       ? await waitForPromiseWithSignal(
-          readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd),
+          reopenKeptCodexState({
+            connection,
+            translator,
+            sessionId,
+            threadId: opened.threadId,
+            journal: events?.journalHistory?.() ?? null,
+            timeoutMs: deps.requestTimeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
+            signal: openInput.signal,
+            ...(keptHelpers ? { helpers: keptHelpers } : {}),
+            onError: (threadId, error) =>
+              deps.logger?.warn('reading a kept thread at reattach failed', {
+                scope: 'codex-kept-snapshot',
+                sessionId,
+                threadId,
+                error
+              })
+          }),
           openInput.signal
         )
-      : null
+      : { turns: [], spawns: [] }
   current()
-  const serviceTier =
-    opened.serviceTier === undefined
-      ? configured
-        ? (configured.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
-        : undefined
-      : (opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
+  const keptTurns = kept.turns
+  const serviceTier = await waitForPromiseWithSignal(
+    openedCodexServiceTier(opened, () =>
+      readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
+    ),
+    openInput.signal
+  )
+  current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
     ...(input.workerProfile && returnedTurns.length === 0
@@ -203,7 +230,12 @@ export async function openCodexStructuredSession(
       cwd: launch.cwd,
       ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
     },
-    activeTurnIds: new Set(),
+    // A kept turn still running is Stop's to interrupt, as when it started live.
+    activeTurnIds: new Set(
+      keptTurns.flatMap((turn) =>
+        turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
+      )
+    ),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: restoredCodexSessionOptions(input.options),
@@ -236,6 +268,16 @@ export async function openCodexStructuredSession(
   for (const event of attempt.window.drain()) {
     event()
   }
+  restateKeptCodexBackgroundWork(
+    session.backgroundTasks,
+    keptTurns,
+    connection.relay?.endedWork()?.command,
+    connection.relay?.openWork()?.command ?? kept.open,
+    kept.spawns,
+    start.subagentExecutions
+  )
+  kept.settleUnrebuilt?.()
+  connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   session.skillReport = new CodexSkillReport({

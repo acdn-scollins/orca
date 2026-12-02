@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
 import {
   sessionCallerOf,
@@ -13,9 +14,9 @@ import type { WorkerStartLaunch } from './launch/worker-start-validation'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
   decideWorkerStartMode,
-  readWorkerStartModeSettings,
-  resolveWorkerStartModeOnHost
+  readWorkerStartModeSettings
 } from '../../structured-workers/orchestration-worker-start-mode'
+import { preflightWorkerAgentOnHost } from './launch/worker-agent-host-preflight'
 
 /** Workers started from a persistent agent's home, and every worker under them at any depth, start
  *  as chats: the home's own chats start the lineage, and each worker passes its Dispatch's stamp on. */
@@ -85,7 +86,8 @@ export async function settleLocalWorkerStartMode(
   start: Parameters<typeof lineageModeForResolvedAgent>[2] & {
     mode: ReturnType<typeof decideWorkerStartMode>
     launch: WorkerStartLaunch
-    resolvedWorktree?: { id: string }
+    resolvedWorktree?: Parameters<typeof preflightWorkerAgentOnHost>[0]['resolvedWorktree']
+    creationTarget?: Parameters<typeof preflightWorkerAgentOnHost>[0]['creationTarget']
     agent: TuiAgent | undefined
     chat: ReturnType<typeof chatAssigneeOf>
   }
@@ -98,12 +100,14 @@ export async function settleLocalWorkerStartMode(
         requireStructured: true
       })
     : lineageModeForResolvedAgent(runtime, start.mode, start)
-  const mode = await resolveWorkerStartModeOnHost(
+  const mode = await preflightWorkerAgentOnHost({
     runtime,
-    decided,
-    start.resolvedWorktree?.id,
-    agent
-  )
+    mode: decided,
+    agent,
+    resolvedWorktree: start.resolvedWorktree,
+    creationTarget: start.creationTarget,
+    terminal: start.params.terminal
+  })
   if (launch.workerProfile && mode.mode !== 'structured') {
     throw new OrchestrationError(
       'capability_unsupported',
@@ -142,8 +146,10 @@ export async function noteTerminalFallbackOnItem(
 }
 
 // A failed start reports a terminal mode too, but started nothing to note.
-const TerminalFallbackReceipt = z.object({
-  dispatchId: z.string(),
-  state: z.enum(['ready', 'starting']),
-  mode: z.object({ mode: z.string(), detail: z.string() })
-})
+const TerminalFallbackReceipt = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string(),
+    state: z.enum(['ready', 'starting']),
+    mode: z.object({ mode: z.string(), detail: z.string() })
+  })
+)

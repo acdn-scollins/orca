@@ -32,13 +32,6 @@ const SKILL_INSTALL_PROVIDER_ENTRIES = [
     globalSegments: ['.cursor', 'skills'],
     workspaceSegments: null
   },
-  // Gemini CLI also reads ~/.agents/skills and warns when ~/.gemini/skills repeats a name.
-  {
-    id: 'gemini',
-    displayName: 'Gemini CLI',
-    globalSegments: null,
-    workspaceSegments: null
-  },
   {
     id: 'droid',
     displayName: 'Droid',

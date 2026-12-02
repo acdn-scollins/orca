@@ -1,8 +1,10 @@
-// What Import from another app asks the bot's computer: the bots other apps keep there, and its folders
-// for the one an old bot exported.
+// What Import from another app asks the bot's computer: the bots other apps keep there.
 import { useEffect, useState } from 'react'
 import * as z from 'zod'
-import { BOT_IMPORT_APPS, type BotImportSource } from '../../../src/shared/bots/bot-import'
+import {
+  isSupportedBotImportSourceApp,
+  type BotImportSource
+} from '../../../src/shared/bots/bot-import'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -32,7 +34,7 @@ const botImportSourcesRead = bindDeferredRpcOperation(
         // A newer host's app this build can't name is left out.
         .transform(({ sources }) =>
           sources.filter((source): source is BotImportSource =>
-            BOT_IMPORT_APPS.some((app) => app !== 'export' && app === source.app)
+            isSupportedBotImportSourceApp(source.app)
           )
         )
     )
@@ -66,28 +68,4 @@ export function useBotImportSources(client: RpcClient | null): BotImportSourcesR
     }
   }, [client])
   return answer && answer.client === client ? answer.read : { status: 'loading' }
-}
-
-const hostDirectoryRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.browse-server-dir',
-    method: 'files.browseServerDir',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'host-directory',
-      z.looseObject({
-        resolvedPath: z.string(),
-        entries: z.array(z.looseObject({ name: z.string(), isDirectory: z.boolean() })),
-        pathFlavor: z.enum(['posix', 'win32'])
-      })
-    )
-  })
-)
-
-export type HostDirectory = ReturnType<typeof hostDirectoryRead.interpret>
-
-/** A folder on the bot's computer: `~` is its home there. */
-export async function readHostDirectory(client: RpcClient, path: string): Promise<HostDirectory> {
-  return hostDirectoryRead.interpret(await hostDirectoryRead.request(client, { path }))
 }

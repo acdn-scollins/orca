@@ -2,7 +2,10 @@
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BotImportSource } from '../../../../shared/bots/bot-import'
+import {
+  isSupportedBotImportSourceApp,
+  type BotImportSource
+} from '../../../../shared/bots/bot-import'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type BotImportSourcesRead =
@@ -16,7 +19,7 @@ export async function readBotImportSources(hostId: ExecutionHostId): Promise<Bot
     'bots.import.sources',
     {}
   )
-  return sources
+  return sources.filter((source) => isSupportedBotImportSourceApp(source.app))
 }
 
 /** Read once each time `enabled` turns on or the host changes, so a dialog opened again sees bots added since. */

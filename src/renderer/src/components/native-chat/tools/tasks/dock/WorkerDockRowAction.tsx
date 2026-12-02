@@ -1,10 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { workerDockStateLabel } from './worker-dock-labels'
-import { useContext, useRef, useState } from 'react'
+import { workerDockSpokenTitle, workerDockStateLabel } from './worker-dock-labels'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockFeedLossesContext, workerDockCanStop } from './worker-dock-stop-check'
 
@@ -32,12 +31,10 @@ function workerDockPressStillLive(press: Press, readLosses: () => number): boole
 /** A dock row's Stop or Clear, which keeps the pressed intent through a structural update. */
 export function WorkerDockRowAction({
   row,
-  narrow,
   pending,
   onAction
 }: {
   row: WorkerDockRowView
-  narrow: boolean
   pending: boolean
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
 }) {
@@ -49,6 +46,17 @@ export function WorkerDockRowAction({
   // the press it came from, not the latest one.
   const releasedPointer = useRef<Press | null>(null)
   const keyPress = useRef<(Press & { key: string }) | null>(null)
+  // Each held pointer press's window release listeners, removed by its release or by unmount, so a
+  // row that leaves mid-press keeps none.
+  const releaseListeners = useRef(new Set<() => void>())
+  useEffect(() => {
+    const listeners = releaseListeners.current
+    return () => {
+      for (const stop of listeners) {
+        stop()
+      }
+    }
+  }, [])
   const readLosses = useContext(WorkerDockFeedLossesContext)
   const [focusedAction, setFocusedAction] = useState<'stop' | 'clear' | null>(null)
   const failed = row.state === 'failed' || row.state === 'unexpected'
@@ -69,15 +77,9 @@ export function WorkerDockRowAction({
     losses: readLosses()
   })
   return (
-    <div
-      className={cn(
-        'flex shrink-0 justify-center pt-1.5',
-        narrow ? 'w-11' : 'w-10',
-        action === 'stop' &&
-          !pending &&
-          'opacity-0 group-hover/worker:opacity-100 group-focus-within/worker:opacity-100 [@media(pointer:coarse)]:opacity-100'
-      )}
-    >
+    // Above the row's stretched open button, so a press here never opens the worker. The row shows
+    // it on hover or focus.
+    <div className="relative z-10 flex shrink-0 items-center">
       {canClear || canStop ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -87,7 +89,7 @@ export function WorkerDockRowAction({
               variant="ghost-on-accent-inset"
               size="icon-xs"
               data-worker-dock-action={row.id}
-              className={cn(narrow ? (action === 'clear' ? 'h-6 w-11' : 'size-11') : 'size-6.5')}
+              className="size-5 [@media(pointer:coarse)]:size-7"
               aria-label={
                 action === 'clear'
                   ? t('components.native-chat.workerDock.clearName', 'Clear {{name}}', {
@@ -99,13 +101,13 @@ export function WorkerDockRowAction({
                         'Stop {{name}} · {{title}} unavailable · {{reason}}',
                         {
                           name: row.name,
-                          title: row.title,
+                          title: workerDockSpokenTitle(row.kind, row.title),
                           reason: workerDockStateLabel(t, 'stopping')
                         }
                       )
                     : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', {
                         name: row.name,
-                        title: row.title
+                        title: workerDockSpokenTitle(row.kind, row.title)
                       })
               }
               aria-disabled={action === 'stop' ? unavailable : pending}
@@ -123,8 +125,7 @@ export function WorkerDockRowAction({
                   if (released.pointerId !== pointerId) {
                     return
                   }
-                  window.removeEventListener('pointerup', end, true)
-                  window.removeEventListener('pointercancel', end, true)
+                  stop()
                   if (pointerPresses.current.get(pointerId) === press) {
                     pointerPresses.current.delete(pointerId)
                   }
@@ -140,6 +141,12 @@ export function WorkerDockRowAction({
                     }
                   }, 0)
                 }
+                const stop = () => {
+                  window.removeEventListener('pointerup', end, true)
+                  window.removeEventListener('pointercancel', end, true)
+                  releaseListeners.current.delete(stop)
+                }
+                releaseListeners.current.add(stop)
                 window.addEventListener('pointerup', end, true)
                 window.addEventListener('pointercancel', end, true)
               }}
@@ -215,9 +222,9 @@ export function WorkerDockRowAction({
               }}
             >
               {action === 'clear' ? (
-                <X className="size-4" />
+                <X className="size-3.5" />
               ) : (
-                <Square className="size-4 p-1" fill="currentColor" />
+                <Square className="size-3.5 p-[3px]" fill="currentColor" />
               )}
             </Button>
           </TooltipTrigger>

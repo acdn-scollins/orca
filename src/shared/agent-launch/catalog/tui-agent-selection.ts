@@ -23,7 +23,6 @@ export const TUI_AGENT_AUTO_PICK_ORDER: readonly TuiAgent[] = [
   'pi',
   'omp',
   'prime-agent',
-  'gemini',
   'antigravity',
   'aider',
   'goose',
@@ -64,8 +63,9 @@ export function pickTuiAgent(
   }
   const disabledSet = new Set(normalizeDisabledTuiAgents(disabled))
   const detectedSet = detected instanceof Set ? detected : new Set(detected)
+  // An older host can still name a removed agent as its default.
   if (
-    preferred &&
+    isTuiAgent(preferred) &&
     preferred !== 'openclaw' &&
     (detectedSet.has(preferred) || chosenUsable?.(preferred)) &&
     !disabledSet.has(preferred)
@@ -78,6 +78,11 @@ export function pickTuiAgent(
     }
   }
   return null
+}
+
+/** A saved default naming a removed agent falls back to automatic selection. */
+export function normalizeDefaultTuiAgent(value: unknown): TuiAgent | 'blank' | null {
+  return value === 'blank' || (isTuiAgent(value) && isTuiAgentEnabled(value)) ? value : null
 }
 
 export function normalizeDisabledTuiAgents(value: unknown): TuiAgent[] {

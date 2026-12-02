@@ -37,7 +37,7 @@ export function assertWorkerStartRoute(params: WorkerStartInput, peer: boolean):
   if (params.origin !== undefined && params.on) {
     throw new OrchestrationError(
       'invalid_argument',
-      'worker-start --item starts workers on this computer, where the item is. No effects were applied.',
+      "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
       { effectsApplied: false }
     )
   }
@@ -108,6 +108,7 @@ export function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: workerProfile ? undefined : params.model,
     effort: workerProfile ? undefined : params.effort,
+    inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
   if (workerProfile) {
@@ -178,6 +179,7 @@ function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): { agent: TuiAgent | undefined; launch: WorkerStartLaunch } {
   const agent = args.agent
@@ -206,7 +208,8 @@ function resolveWorkerStartAgent(args: {
         openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
         createsWorktree: args.createsWorktree,
         model: args.model,
-        effort: args.effort
+        effort: args.effort,
+        inheritedLaunchPreferences: args.inheritedLaunchPreferences
       })
     }
   }
