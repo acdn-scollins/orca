@@ -178,7 +178,10 @@ it.each([
     const outcome = deliverAndSettleWorkerStartReadiness({
       runtime: stubRuntime({
         getNestedWorkerMaxDepth: () => 1,
-        getTerminalOrchestrationCliCommand: () => 'orca',
+        getTerminalOrchestrationCliTarget: () => ({
+          cliCommand: 'orca',
+          runsOnNativeWindows: false
+        }),
         reportUnconfirmedWorkerStart: async () => {}
       }),
       db,

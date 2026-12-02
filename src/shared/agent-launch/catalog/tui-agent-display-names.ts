@@ -49,8 +49,9 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
 }
 
 /** Agents that can expose a shortcut; display names also cover historical records. */
-export const ALL_TUI_AGENTS = (Object.keys(TUI_AGENT_DISPLAY_NAMES) as TuiAgent[]).filter(
-  (agent) => agent !== 'openclaw'
+export const ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES).filter(
+  (agent): agent is TuiAgent =>
+    agent !== 'openclaw' && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, agent)
 )
 
 /** The display name of `agent`, or null when it names no TUI agent. */
